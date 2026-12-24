@@ -214,6 +214,25 @@ public class HomeActivity extends Activity {
                 }
             });
         }
+        @JavascriptInterface public void appInfo(String id) { manage(id, false); }
+        @JavascriptInterface public void uninstall(String id) { manage(id, true); }
+        private void manage(String id, boolean remove) {
+            runOnUiThread(() -> {
+                LauncherActivityInfo info = activities.get(id);
+                if (info == null) return;
+                try {
+                    // Work profile apps are removed from their details screen.
+                    if (remove && info.getUser().equals(android.os.Process.myUserHandle())) {
+                        startActivity(new Intent(Intent.ACTION_DELETE, android.net.Uri.fromParts(
+                                "package", info.getComponentName().getPackageName(), null)));
+                    } else {
+                        launcher.startAppDetailsActivity(info.getComponentName(), info.getUser(), null, null);
+                    }
+                } catch (RuntimeException e) {
+                    Toast.makeText(HomeActivity.this, "Action unavailable", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }
         @JavascriptInterface public boolean hasUsageAccess() { return usageAllowed(); }
         @JavascriptInterface public void refreshApps() { runOnUiThread(() -> { if (!isDestroyed()) refresh(); }); }
         @JavascriptInterface public void openUsageAccess() {
