@@ -10,10 +10,37 @@ function initialOf(label) {
   const letter=Array.from(foldName(label.trim()))[0];
   return letter && /\p{L}/u.test(letter)?letter:'#';
 }
+let showHidden=false;
+const isHidden=a=>(state.hiddenApps||[]).includes(a.id);
+function closeAppMenu() { document.getElementById('appMenu')?.remove(); }
+function openAppMenu(app) {
+  closeAppMenu();
+  const shade=document.createElement('div'); shade.id='appMenu';
+  shade.style.cssText='position:fixed;inset:0;z-index:100;background:#000a;display:flex;align-items:flex-end';
+  const box=document.createElement('div');
+  box.style.cssText='width:100%;padding:16px 16px 32px;background:#071052;border-top:4px solid var(--accent,#ff087c);color:#fff';
+  const title=document.createElement('h2'); title.textContent=app.label; box.append(title);
+  const option=(text,action)=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=text;
+    b.style.cssText='display:block;width:100%;padding:16px 0;background:none;border:0;color:#fff;font:italic bold 20px sans-serif;text-align:left';
+    b.onclick=()=>{closeAppMenu(); sound('confirm'); action();}; box.append(b);
+  };
+  option(isHidden(app)?'Mostrar na gaveta':'Esconder da gaveta',()=>{
+    const list=state.hiddenApps||[];
+    state.hiddenApps=isHidden(app)?list.filter(id=>id!==app.id):[...list,app.id];
+    persist(); renderDrawer();
+  });
+  option('Desinstalar',()=>Phone.uninstall(app.id));
+  option('Informações do app',()=>Phone.appInfo(app.id));
+  option('Cancelar',()=>{});
+  shade.append(box);
+  shade.onclick=e=>{if (e.target===shade) closeAppMenu();};
+  el('drawer').append(shade);
+}
 function recentApps() {
   const seen=new Set(), recent=[];
   const time=a=>Math.max(a.lastLaunch||0,a.packageUsed||0);
-  for (const a of apps.filter(a=>time(a)>0).sort((a,b)=>time(b)-time(a) || b.lastLaunch-a.lastLaunch || nameOrder.compare(a.label,b.label))) {
+  for (const a of apps.filter(a=>time(a)>0 && !isHidden(a)).sort((a,b)=>time(b)-time(a) || b.lastLaunch-a.lastLaunch || nameOrder.compare(a.label,b.label))) {
     const key=a.id.split(':',1)[0]+':'+(a.pkg||a.id);
     if (seen.has(key)) continue;
     seen.add(key); recent.push(a);
@@ -30,11 +57,11 @@ function drawerTile(app) {
   b.append(icon,label); return b;
 }
 function openDrawer() {
-  el('drawerSearch').value=''; renderDrawer(); drawerScroll.scrollTop=0; updateRail();
+  closeAppMenu(); showHidden=false; el('drawerSearch').value=''; renderDrawer(); drawerScroll.scrollTop=0; updateRail();
 }
 function renderDrawer() {
   const scroll=drawerScroll.scrollTop, query=foldName(el('drawerSearch').value.trim());
-  const matches=apps.filter(a=>foldName(a.label).includes(query)).sort((a,b)=>nameOrder.compare(a.label,b.label));
+  const matches=apps.filter(a=>(showHidden || !isHidden(a)) && foldName(a.label).includes(query)).sort((a,b)=>nameOrder.compare(a.label,b.label));
   const groups=new Map();
   for (const app of matches) {
     const initial=initialOf(app.label);
@@ -63,6 +90,14 @@ function renderDrawer() {
   if (!matches.length) {
     const p=document.createElement('p'); p.className='drawer-empty';
     p.textContent=query?'No matching apps.':'No launchable apps available.'; content.append(p);
+  }
+  const hidden=apps.filter(isHidden).length;
+  if (hidden) {
+    const b=document.createElement('button'); b.type='button';
+    b.textContent=showHidden?'Ocultar escondidos':'Ver escondidos ('+hidden+')';
+    b.style.cssText='display:block;margin:16px auto;padding:12px 20px;background:#071052;color:#fff;border:0';
+    b.onclick=()=>{showHidden=!showHidden; renderDrawer();};
+    content.append(b);
   }
   el('drawerGroups').replaceChildren(content); rail.replaceChildren(nav); rail.hidden=!sections.length; rail.style.maxHeight=sections.length*34+"px";
   drawerSections=sections;
@@ -110,6 +145,11 @@ drawerScroll.addEventListener('scroll',()=>{if (!scrollFrame) scrollFrame=reques
 drawerScroll.addEventListener('click',e=>{
   const b=e.target.closest('[data-app]');
   if (b && installedById.has(b.dataset.app)) {sound('confirm'); Phone.launch(b.dataset.app);}
+});
+drawerScroll.addEventListener('contextmenu',e=>{
+  const b=e.target.closest('[data-app]');
+  if (!b || !installedById.has(b.dataset.app)) return;
+  e.preventDefault(); openAppMenu(installedById.get(b.dataset.app));
 });
 el('drawerSearch').oninput=()=>{renderDrawer(); drawerScroll.scrollTop=0; updateRail();};
 window.addEventListener('resize',sizeDrawer);
