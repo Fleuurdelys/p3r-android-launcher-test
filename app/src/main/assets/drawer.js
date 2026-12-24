@@ -179,3 +179,6 @@ for (const key of drawerSwitches) {
 }
 el('recentLimit').onchange=e=>{state.recentLimit=Number(e.target.value); persist(); sound('confirm');};
 el('usageAccess').onclick=()=>{sound('confirm'); Phone.openUsageAccess();};
+
+// O toque longo abre o menu, sem selecionar o nome do app.
+drawerScroll.style.userSelect=drawerScroll.style.webkitUserSelect='none';
