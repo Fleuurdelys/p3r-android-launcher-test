@@ -140,7 +140,7 @@ function splitLabel(text) {
   return [text.slice(0,at).trim(),text.slice(at).trim()];
 }
 function paintEntries(stack, entries, index, direction=0) {
-  const size=Math.min(7,entries.length);
+  const size=Math.min(state.perScreen||7,entries.length);
   const start=Math.max(0,Math.min(index-Math.floor(size/2),entries.length-size));
   const refocus=stack.contains(document.activeElement);
   stack.replaceChildren();
