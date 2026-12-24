@@ -243,6 +243,10 @@ public class HomeActivity extends Activity {
                 }
             });
         }
+                @JavascriptInterface public int battery() {
+            return ((android.os.BatteryManager) getSystemService(BATTERY_SERVICE))
+                    .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        }
         @JavascriptInterface public void defaultHome() {
             runOnUiThread(() -> {
                 try { startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
