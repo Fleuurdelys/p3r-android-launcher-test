@@ -63,6 +63,7 @@ function choice(title,key,options,fallback) {
 function applySize() { document.documentElement.style.setProperty('--name-scale',(state.nameSize||100)/100); }
 choice('Tamanho dos nomes','nameSize',[[80,'Pequeno'],[90,'Médio'],[100,'Normal'],[112,'Grande']],100);
 choice('Apps na tela','perScreen',[[5,'5'],[6,'6'],[7,'7']],7);
+systemItem.label='Sistema';
 applySize(); renderHome();
 
 // Português
