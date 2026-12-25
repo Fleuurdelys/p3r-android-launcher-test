@@ -240,6 +240,17 @@ public class HomeActivity extends Activity {
                         .put("playing", playing(c)).toString();
             } catch (JSONException e) { return ""; }
         }
+        @JavascriptInterface public String mediaArt() {
+            android.media.session.MediaController c = player();
+            MediaMetadata data = c == null ? null : c.getMetadata();
+            if (data == null) return "";
+            Bitmap art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+            if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
+            if (art == null) return "";
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            Bitmap.createScaledBitmap(art, 400, 400, true).compress(Bitmap.CompressFormat.JPEG, 85, out);
+            return "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        }
         @JavascriptInterface public void mediaControl(String command) {
             android.media.session.MediaController c = player();
             if (c == null) return;
