@@ -68,8 +68,26 @@ function choice(title,key,options,fallback) {
   select.onchange=()=>{state[key]=Number(select.value); persist(); applySize(); renderHome();};
   label.append(span,select); el('custom').append(label);
 }
-function applySize() { document.documentElement.style.setProperty('--name-scale',(state.nameSize||100)/100); }
+function applySize() {
+  document.documentElement.style.setProperty('--name-scale',(state.nameSize||100)/100);
+  document.documentElement.style.setProperty('--icon-radius',(state.iconShape||0)+'%');
+}
+sizeStyle.textContent+='img[src^="https://icons.reload.invalid"]{border-radius:var(--icon-radius,0)!important}';
 choice(T('Tamanho dos nomes','Name size'),'nameSize',[[80,T('Pequeno','Small')],[90,T('Médio','Medium')],[100,'Normal'],[112,T('Grande','Large')]],100);
+choice(T('Formato dos ícones','Icon shape'),'iconShape',[[0,T('Quadrado','Square')],[22,T('Arredondado','Rounded')],[50,T('Círculo','Circle')]],0);
+// Pacote de ícones
+{
+  const label=document.createElement('label'); label.className='option';
+  const span=document.createElement('span'); span.textContent=T('Pacote de ícones','Icon pack');
+  const select=document.createElement('select'); select.style.maxWidth='45%';
+  select.add(new Option(T('Original','Default'),''));
+  try {
+    for (const [pkg,name] of Object.entries(JSON.parse(Phone.iconPacks()))) select.add(new Option(name,pkg));
+    select.value=Phone.iconPack();
+  } catch (e) {}
+  select.onchange=()=>{Phone.setIconPack(select.value); location.reload();};
+  label.append(span,select); el('custom').append(label);
+}
 choice(T('Apps na tela','Apps on screen'),'perScreen',[[5,'5'],[6,'6'],[7,'7']],7);
 systemItem.label=T('Sistema','System');
 applySize(); renderHome();
