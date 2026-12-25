@@ -124,11 +124,12 @@ const full=document.createElement('div'); full.id='full';
 full.style.cssText='position:fixed;inset:0;z-index:200;display:none;overflow:hidden;background:#0011a8;color:#fff;touch-action:none';
 // A arte e a capa usam as mesmas medidas da imagem (1080 x 1636).
 const stage=document.createElement('div');
-stage.style.cssText='position:relative;width:100%;aspect-ratio:1080/1636;background:url(full.jpg) top/100%';
-const cover=document.createElement('div');
-const hole=[[180,665],[235,555],[340,495],[368,450],[400,432],[465,440],[630,422],[650,460],[690,450],[700,412],[780,390],[870,395],[898,412],[830,470],[750,590],[695,665],[600,700],[555,682],[505,697],[470,720],[450,745],[320,742],[240,690]];
-cover.style.cssText='position:absolute;inset:0;background:no-repeat 49.5% 29% / 70%;clip-path:polygon('+hole.map(([x,y])=>(x/10.8)+'% '+(y/16.36)+'%').join(',')+')';
-stage.append(cover);
+stage.style.cssText='position:relative;width:100%;aspect-ratio:1080/1636';
+// A capa fica atrás do desenho e aparece pelo recorte transparente.
+const cover=document.createElement('div'), art=document.createElement('div');
+cover.style.cssText='position:absolute;left:16%;top:23%;width:68%;height:23.5%;background:#fff center/cover';
+art.style.cssText='position:absolute;inset:0;background:url(full.png) top/100% 100%';
+stage.append(cover,art);
 const info=document.createElement('div');
 info.style.cssText='position:absolute;left:0;right:0;bottom:40px;padding:0 24px;text-align:center;font-family:UI,sans-serif;font-style:italic;text-shadow:0 2px 8px #000a';
 const bigSong=document.createElement('h2'), bigArtist=document.createElement('p'), buttons=document.createElement('div');
@@ -156,8 +157,8 @@ function updateFull(data) {
   const key=data.title+'|'+data.artist;
   if (key!==lastSong) {
     lastSong=key;
-    let art=''; try { art=Phone.mediaArt(); } catch (e) {}
-    cover.style.backgroundImage=art?'url('+art+')':'none';
+    let image=''; try { image=Phone.mediaArt(); } catch (e) {}
+    cover.style.backgroundImage=image?'url('+image+')':'none';
   }
 }
 
