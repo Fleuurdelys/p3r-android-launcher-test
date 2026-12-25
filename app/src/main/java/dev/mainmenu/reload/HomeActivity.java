@@ -92,7 +92,8 @@ public class HomeActivity extends Activity {
         LauncherActivityInfo app = activities.get(id);
         if (bytes == null && app != null) {
             try {
-                Drawable drawable = app.getBadgedIcon(160);
+                Drawable drawable = packIcon(app.getComponentName());
+                if (drawable == null) drawable = app.getBadgedIcon(160);
                 Bitmap bmp = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888);
                 drawable.setBounds(0, 0, 80, 80); drawable.draw(new Canvas(bmp));
                 ByteArrayOutputStream stream = new ByteArrayOutputStream();
@@ -101,6 +102,37 @@ public class HomeActivity extends Activity {
             } catch (RuntimeException ignored) { /* A package may be removed during decoding. */ }
         }
         return new WebResourceResponse("image/png", null, new ByteArrayInputStream(bytes == null ? new byte[0] : bytes));
+    }
+
+    private String loadedPack;
+    private final Map<String, String> packNames = new HashMap<>();
+
+    /** Icon from the chosen ADW/Nova icon pack, or null to keep the original. */
+    private synchronized Drawable packIcon(ComponentName name) {
+        String pack = prefs.getString("iconPack", "");
+        if (pack.isEmpty()) return null;
+        try {
+            android.content.res.Resources res = getPackageManager().getResourcesForApplication(pack);
+            if (!pack.equals(loadedPack)) {
+                packNames.clear();
+                int xml = res.getIdentifier("appfilter", "xml", pack);
+                org.xmlpull.v1.XmlPullParser parser;
+                if (xml != 0) parser = res.getXml(xml);
+                else {
+                    parser = android.util.Xml.newPullParser();
+                    parser.setInput(res.getAssets().open("appfilter.xml"), null);
+                }
+                for (int e = parser.next(); e != org.xmlpull.v1.XmlPullParser.END_DOCUMENT; e = parser.next()) {
+                    if (e == org.xmlpull.v1.XmlPullParser.START_TAG && "item".equals(parser.getName()))
+                        packNames.put(parser.getAttributeValue(null, "component"),
+                                parser.getAttributeValue(null, "drawable"));
+                }
+                loadedPack = pack;
+            }
+            String drawable = packNames.get(name.toString());
+            int id = drawable == null ? 0 : res.getIdentifier(drawable, "drawable", pack);
+            return id == 0 ? null : res.getDrawable(id, null);
+        } catch (Exception e) { return null; }
     }
 
     private boolean usageAllowed() {
@@ -264,6 +296,21 @@ public class HomeActivity extends Activity {
                 try { startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); }
                 catch (ActivityNotFoundException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
             });
+        }
+        @JavascriptInterface public String iconPacks() {
+            Map<String, String> found = new LinkedHashMap<>();
+            PackageManager pm = getPackageManager();
+            for (String action : new String[] {"org.adw.launcher.THEMES", "com.novalauncher.THEME"})
+                for (ResolveInfo r : pm.queryIntentActivities(new Intent(action), 0))
+                    found.put(r.activityInfo.packageName,
+                            r.activityInfo.applicationInfo.loadLabel(pm).toString());
+            JSONObject packs = new JSONObject(found);
+            return packs.toString();
+        }
+        @JavascriptInterface public String iconPack() { return prefs.getString("iconPack", ""); }
+        @JavascriptInterface public void setIconPack(String pack) {
+            prefs.edit().putString("iconPack", pack).commit();
+            icons.evictAll();
         }
         @JavascriptInterface public int battery() {
             return ((android.os.BatteryManager) getSystemService(BATTERY_SERVICE))
