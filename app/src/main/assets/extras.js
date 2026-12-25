@@ -95,13 +95,18 @@ const song=document.createElement('div'), artist=document.createElement('div');
 for (const line of [song,artist]) line.style.cssText='width:62%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:italic bold 17px UI,sans-serif';
 artist.style.fontSize='13px';
 player.append(song,artist);
+const ICONS={
+  previous:'M6 5h3v14H6zM20 5v14L9.5 12z', next:'M15 5h3v14h-3zM4 5l10.5 7L4 19z',
+  play:'M7 4l13 8-13 8z', pause:'M6 5h4v14H6zM14 5h4v14h-4z'
+};
+const svg=(name,size)=>'<svg viewBox="0 0 24 24" width="'+size+'" height="'+size+'" fill="#fff" style="pointer-events:none"><path d="'+ICONS[name]+'"/></svg>';
 const control=(icon,command)=>{
-  const b=document.createElement('button'); b.type='button'; b.textContent=icon;
+  const b=document.createElement('button'); b.type='button'; b.innerHTML=svg(icon,24);
   b.style.cssText='width:48px;height:40px;background:none;border:0;color:#fff;font-size:22px';
   b.onclick=()=>{Phone.mediaControl(command); setTimeout(showMedia,300);};
   player.append(b); return b;
 };
-control('⏮\uFE0E','previous'); const toggle=control('▶\uFE0E','toggle'); control('⏭\uFE0E','next');
+control('previous','previous'); const toggle=control('play','toggle'); control('next','next');
 for (const type of ['pointerdown','pointerup','click']) player.addEventListener(type,e=>e.stopPropagation());
 card.parentElement.append(player);
 function showMedia() {
@@ -111,8 +116,80 @@ function showMedia() {
   if (!data) return;
   player.style.top=(card.offsetTop+card.offsetHeight+14)+'px';
   song.textContent=data.title||''; artist.textContent=data.artist||'';
-  toggle.textContent=data.playing?'⏸\uFE0E':'▶\uFE0E';
+  toggle.innerHTML=svg(data.playing?'pause':'play',24);
+  updateFull(data);
 }
+// Player em tela cheia
+const full=document.createElement('div'); full.id='full';
+full.style.cssText='position:fixed;inset:0;z-index:200;display:none;overflow:hidden;background:#0011a8;color:#fff;touch-action:none';
+// A arte e a capa usam as mesmas medidas da imagem (1080 x 1636).
+const stage=document.createElement('div');
+stage.style.cssText='position:relative;width:100%;aspect-ratio:1080/1636;background:url(full.jpg) top/100%';
+const cover=document.createElement('div');
+const hole=[[180,665],[235,555],[340,495],[368,450],[400,432],[465,440],[630,422],[650,460],[690,450],[700,412],[780,390],[870,395],[898,412],[830,470],[750,590],[695,665],[600,700],[555,682],[505,697],[470,720],[450,745],[320,742],[240,690]];
+cover.style.cssText='position:absolute;inset:0;background:no-repeat 49.5% 29% / 70%;clip-path:polygon('+hole.map(([x,y])=>(x/10.8)+'% '+(y/16.36)+'%').join(',')+')';
+stage.append(cover);
+const info=document.createElement('div');
+info.style.cssText='position:absolute;left:0;right:0;bottom:40px;padding:0 24px;text-align:center;font-family:UI,sans-serif;font-style:italic;text-shadow:0 2px 8px #000a';
+const bigSong=document.createElement('h2'), bigArtist=document.createElement('p'), buttons=document.createElement('div');
+buttons.style.cssText='display:flex;justify-content:center;gap:40px';
+const bigButton=(icon,size,action)=>{
+  const b=document.createElement('button'); b.type='button'; b.innerHTML=svg(icon,size);
+  b.style.cssText='width:64px;height:64px;padding:0;background:none;border:0';
+  b.onclick=action; buttons.append(b); return b;
+};
+const send=command=>()=>{Phone.mediaControl(command); setTimeout(showMedia,300);};
+bigButton('previous',34,send('previous'));
+const bigToggle=bigButton('play',48,send('toggle'));
+bigButton('next',34,send('next'));
+info.append(bigSong,bigArtist,buttons);
+const back=document.createElement('button'); back.type='button';
+back.style.cssText='position:absolute;top:36px;left:20px;background:#071052;color:#fff;border:0;border-bottom:3px solid var(--accent);padding:10px 18px;font:italic bold 18px UI,sans-serif';
+full.append(stage,info,back);
+document.body.append(full);
+
+let lastSong=null;
+function updateFull(data) {
+  if (full.style.display==='none') return;
+  bigSong.textContent=data.title||''; bigArtist.textContent=data.artist||'';
+  bigToggle.innerHTML=svg(data.playing?'pause':'play',48);
+  const key=data.title+'|'+data.artist;
+  if (key!==lastSong) {
+    lastSong=key;
+    let art=''; try { art=Phone.mediaArt(); } catch (e) {}
+    cover.style.backgroundImage=art?'url('+art+')':'none';
+  }
+}
+
+// Transições: a seta abre, o corte diagonal fecha
+let moving=false;
+function wipe(kind,swap) {
+  if (moving) return;
+  if (state.reduced) {swap(); return;}
+  moving=true;
+  const arrow=kind==='arrow';
+  const layer=document.createElement('div'), shape=document.createElement('div');
+  layer.style.cssText='position:fixed;inset:0;z-index:300;overflow:hidden;filter:drop-shadow(0 0 0 var(--accent)) drop-shadow('+(arrow?'0 -14px':'-14px 0')+' 0 #35d6ff88)';
+  shape.style.cssText='position:absolute;background:#071052;'+(arrow
+    ?'left:0;width:100%;top:-25%;height:150%;clip-path:polygon(0 12%,50% 0,100% 12%,100% 88%,50% 100%,0 88%)'
+    :'top:0;height:100%;left:-40%;width:180%;clip-path:polygon(22% 0,100% 0,78% 100%,0 100%)');
+  layer.append(shape); document.body.append(layer);
+  const axis=arrow?'translateY(':'translateX(';
+  const move=(from,to)=>shape.animate([{transform:axis+from+')'},{transform:axis+to+')'}],{duration:280,easing:'ease-in-out',fill:'forwards'});
+  move('100%','0%').onfinish=()=>{swap(); move('0%','-100%').onfinish=()=>{layer.remove(); moving=false;};};
+}
+function openFull() {
+  sound('confirm');
+  wipe('arrow',()=>{full.style.display='block'; lastSong=null; back.textContent=T('‹ Início','‹ Home'); showMedia();});
+}
+function closeFull() { sound('back'); wipe('diagonal',()=>{full.style.display='none';}); }
+back.onclick=closeFull;
+player.addEventListener('click',e=>{if (!e.target.closest('button')) openFull();});
+const baseBack=goBack;
+goBack=()=>{if (full.style.display!=='none') closeFull(); else baseBack();};
+const baseHome=goHome;
+goHome=()=>{full.style.display='none'; baseHome();};
+
 showMedia(); setInterval(showMedia,1500);
 
 // Português
@@ -131,7 +208,7 @@ const words=english?{}:{'System':'Sistema','Back':'Voltar','‹ Back':'‹ Volta
 'ON':'SIM','OFF':'NÃO','No matching apps.':'Nenhum app encontrado.'};
 function translate(node) {
   if (node.nodeType===3) {
-    if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,script,style')) return;
+    if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,#full,script,style')) return;
     const t=node.data.trim();
     const hidden=english && t.match(/^Ver escondidos \((\d+)\)$/);
     const out=hidden?'Show hidden ('+hidden[1]+')':english&&t==='Ocultar escondidos'?'Hide hidden apps':words[t] || (!english && t.startsWith('Open ')?'Abrir '+(words[t.slice(5)]||t.slice(5)):null);
