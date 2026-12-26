@@ -71,6 +71,7 @@ function choice(title,key,options,fallback) {
 function applySize() {
   document.documentElement.style.setProperty('--name-scale',(state.nameSize||100)/100);
   document.documentElement.style.setProperty('--icon-radius',(state.iconShape||0)+'%');
+  clock();
 }
 sizeStyle.textContent+='img[src^="https://icons.reload.invalid"]{border-radius:var(--icon-radius,0)!important}';
 choice(T('Tamanho dos nomes','Name size'),'nameSize',[[80,T('Pequeno','Small')],[90,T('Médio','Medium')],[100,'Normal'],[112,T('Grande','Large')]],100);
@@ -88,6 +89,7 @@ choice(T('Formato dos ícones','Icon shape'),'iconShape',[[0,T('Quadrado','Squar
   select.onchange=()=>{Phone.setIconPack(select.value); location.reload();};
   label.append(span,select); el('custom').append(label);
 }
+choice(T('Formato da hora','Time format'),'hourFormat',[[24,'24h (22:24)'],[12,'12h (10:24 PM)']],24);
 choice(T('Apps na tela','Apps on screen'),'perScreen',[[5,'5'],[6,'6'],[7,'7']],7);
 systemItem.label=T('Sistema','System');
 applySize(); renderHome();
@@ -227,7 +229,7 @@ const words=english?{}:{'System':'Sistema','Back':'Voltar','‹ Back':'‹ Volta
 'ON':'SIM','OFF':'NÃO','No matching apps.':'Nenhum app encontrado.'};
 function translate(node) {
   if (node.nodeType===3) {
-    if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,#full,script,style')) return;
+    if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,#full,#lock,script,style')) return;
     const t=node.data.trim();
     const hidden=english && t.match(/^Ver escondidos \((\d+)\)$/);
     const out=hidden?'Show hidden ('+hidden[1]+')':english&&t==='Ocultar escondidos'?'Hide hidden apps':words[t] || (!english && t.startsWith('Open ')?'Abrir '+(words[t.slice(5)]||t.slice(5)):null);
@@ -239,3 +241,76 @@ new MutationObserver(list=>{
   for (const m of list) if (m.type==='characterData') translate(m.target); else m.addedNodes.forEach(translate);
 }).observe(document.body,{subtree:true,childList:true,characterData:true});
 if (!english) el('drawerSearch').placeholder=el('filter').placeholder='Buscar app';
+
+// Apps escondidos, protegidos por digital ou senha
+let lockPanel=null, lockChoosing=false, lockListOpen=false;
+function closeLock() { lockPanel?.remove(); lockPanel=null; lockListOpen=false; }
+function lockScreen(title) {
+  closeLock();
+  lockPanel=document.createElement('div'); lockPanel.id='lock';
+  lockPanel.style.cssText='position:fixed;inset:0;z-index:150;overflow:auto;padding:48px 24px;background:#071052;color:#fff;font-family:UI,sans-serif';
+  const h=document.createElement('h2'); h.textContent=title; lockPanel.append(h);
+  lockButton(T('‹ Voltar','‹ Back'),closeLock);
+  document.body.append(lockPanel);
+}
+function lockButton(text,action) {
+  const b=document.createElement('button'); b.type='button'; b.textContent=text; b.onclick=action;
+  b.style.cssText='display:block;width:100%;margin:10px 0;padding:14px;background:#17246f;color:#fff;border:0;border-bottom:3px solid var(--accent);font:italic bold 18px UI,sans-serif';
+  lockPanel.append(b); return b;
+}
+function lockInput(hint) {
+  const i=document.createElement('input'); i.type='password'; i.placeholder=hint;
+  i.style.cssText='width:100%;margin:8px 0;padding:12px;font-size:20px;user-select:text';
+  lockPanel.append(i); return i;
+}
+function createPassword() {
+  lockScreen(T('Criar senha','Create password'));
+  const first=lockInput(T('Senha (4 ou mais)','Password (4 or more)')), again=lockInput(T('Repita a senha','Repeat password'));
+  const save=lockButton(T('Salvar','Save'),()=>{
+    if (first.value.length<4 || first.value!==again.value) {save.textContent=T('Senhas curtas ou diferentes','Too short or different'); return;}
+    Phone.setPassword(first.value); showHiddenList();
+  });
+}
+function openHidden() {
+  const mode=Phone.lockMode();
+  if (mode==='device' && Phone.hasDeviceLock()) {lockChoosing=false; lockScreen(T('Apps escondidos','Hidden apps')); lockButton(T('Desbloquear','Unlock'),()=>Phone.unlockDevice()); Phone.unlockDevice();}
+  else if (mode==='password') {
+    lockScreen(T('Digite a senha','Enter password'));
+    const input=lockInput(T('Senha','Password'));
+    const enter=lockButton(T('Entrar','Unlock'),()=>{
+      if (Phone.checkPassword(input.value)) showHiddenList(); else {input.value=''; enter.textContent=T('Senha errada','Wrong password');}
+    });
+  } else if (mode==='' && Phone.hasDeviceLock()) {
+    lockScreen(T('Como proteger?','How to protect?'));
+    lockButton(T('Digital / bloqueio do celular','Fingerprint / screen lock'),()=>{lockChoosing=true; Phone.unlockDevice();});
+    lockButton(T('Criar uma senha','Create a password'),createPassword);
+  } else if (mode==='') createPassword();
+  else {lockScreen(T('Ative o bloqueio de tela do celular','Turn on your screen lock'));}
+}
+function unlocked() {
+  if (!lockPanel) return;
+  if (lockChoosing) {Phone.useDeviceLock(); lockChoosing=false;}
+  showHiddenList();
+}
+function showHiddenList() {
+  lockScreen(T('Apps escondidos','Hidden apps')); lockListOpen=true;
+  const list=apps.filter(isHidden);
+  if (!list.length) lockPanel.append(T('Nenhum app escondido. Segure um app na gaveta para esconder.','No hidden apps. Hold an app in the drawer to hide it.'));
+  for (const app of list) {
+    lockButton(app.label+' · '+T('mostrar','unhide'),()=>{
+      state.hiddenApps=state.hiddenApps.filter(id=>id!==app.id); persist(); renderDrawer(); showHiddenList();
+    });
+    lockButton(T('Abrir ','Open ')+app.label,()=>Phone.launch(app.id)).style.background='none';
+  }
+}
+{
+  const entry=document.createElement('button'); entry.type='button'; entry.className='option';
+  entry.textContent=T('Apps escondidos','Hidden apps'); entry.onclick=openHidden;
+  el('drawerSettings').append(entry);
+  const lockBack=goBack;
+  goBack=()=>{if (lockPanel) closeLock(); else lockBack();};
+  const lockHome=goHome;
+  goHome=()=>{closeLock(); lockHome();};
+  const lockForeground=setForeground;
+  setForeground=active=>{if (!active && lockListOpen) closeLock(); lockForeground(active);};
+}
