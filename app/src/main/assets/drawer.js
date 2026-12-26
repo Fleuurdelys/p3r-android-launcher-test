@@ -61,7 +61,7 @@ function openDrawer() {
 }
 function renderDrawer() {
   const scroll=drawerScroll.scrollTop, query=foldName(el('drawerSearch').value.trim());
-  const matches=apps.filter(a=>(showHidden || !isHidden(a)) && foldName(a.label).includes(query)).sort((a,b)=>nameOrder.compare(a.label,b.label));
+  const matches=apps.filter(a=>(showHidden && apps.some(isHidden) ? isHidden(a) : !isHidden(a)) && foldName(a.label).includes(query)).sort((a,b)=>nameOrder.compare(a.label,b.label));
   const groups=new Map();
   for (const app of matches) {
     const initial=initialOf(app.label);
@@ -90,14 +90,6 @@ function renderDrawer() {
   if (!matches.length) {
     const p=document.createElement('p'); p.className='drawer-empty';
     p.textContent=query?'No matching apps.':'No launchable apps available.'; content.append(p);
-  }
-  const hidden=apps.filter(isHidden).length;
-  if (hidden) {
-    const b=document.createElement('button'); b.type='button';
-    b.textContent=showHidden?'Ocultar escondidos':'Ver escondidos ('+hidden+')';
-    b.style.cssText='display:block;margin:16px auto;padding:12px 20px;background:#071052;color:#fff;border:0';
-    b.onclick=()=>{showHidden=!showHidden; renderDrawer();};
-    content.append(b);
   }
   el('drawerGroups').replaceChildren(content); rail.replaceChildren(nav); rail.hidden=!sections.length; rail.style.maxHeight=sections.length*34+"px";
   drawerSections=sections;
