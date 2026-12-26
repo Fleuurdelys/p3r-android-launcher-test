@@ -131,8 +131,6 @@ public class HomeActivity extends Activity {
                                 parser.getAttributeValue(null, "drawable"));
                 }
                 loadedPack = pack;
-                String found = "Icon pack: " + packNames.size() + " icons";
-                runOnUiThread(() -> Toast.makeText(this, found, Toast.LENGTH_LONG).show());
             }
             String drawable = packNames.get(name.toString());
             int id = drawable == null ? 0 : res.getIdentifier(drawable, "drawable", pack);
@@ -283,12 +281,33 @@ public class HomeActivity extends Activity {
                         new ComponentName(HomeActivity.this, MediaListener.class));
                 for (android.media.session.MediaController c : list)
                     if (playing(c)) return c;
-                return list.isEmpty() ? null : list.get(0);
+                for (android.media.session.MediaController c : list)
+                    if (hasNotification(c.getPackageName())) return c;
+                return null;
             } catch (SecurityException e) { return null; }
+        }
+        /** A paused player only counts while its media notification is still there. */
+        private boolean hasNotification(String pkg) {
+            MediaListener listener = MediaListener.active;
+            if (listener == null) return false;
+            try {
+                for (android.service.notification.StatusBarNotification n : listener.getActiveNotifications())
+                    if (n.getPackageName().equals(pkg)
+                            && n.getNotification().extras.containsKey("android.mediaSession")) return true;
+            } catch (RuntimeException e) { return false; }
+            return false;
         }
         private boolean playing(android.media.session.MediaController c) {
             android.media.session.PlaybackState s = c.getPlaybackState();
             return s != null && s.getState() == android.media.session.PlaybackState.STATE_PLAYING;
+        }
+        private long position(android.media.session.MediaController c) {
+            android.media.session.PlaybackState s = c.getPlaybackState();
+            if (s == null) return 0;
+            long at = s.getPosition();
+            if (playing(c)) at += (long) ((android.os.SystemClock.elapsedRealtime()
+                    - s.getLastPositionUpdateTime()) * s.getPlaybackSpeed());
+            return Math.max(0, at);
         }
         @JavascriptInterface public String media() {
             android.media.session.MediaController c = player();
@@ -298,7 +317,9 @@ public class HomeActivity extends Activity {
                 return new JSONObject()
                         .put("title", data.getString(MediaMetadata.METADATA_KEY_TITLE))
                         .put("artist", data.getString(MediaMetadata.METADATA_KEY_ARTIST))
-                        .put("playing", playing(c)).toString();
+                        .put("playing", playing(c))
+                        .put("duration", data.getLong(MediaMetadata.METADATA_KEY_DURATION))
+                        .put("position", position(c)).toString();
             } catch (JSONException e) { return ""; }
         }
         @JavascriptInterface public String mediaArt() {
