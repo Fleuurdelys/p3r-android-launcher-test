@@ -509,8 +509,13 @@ orientation.addListener(()=>{
 });
 function clock(){
   const d=new Date();
-  el('time').textContent=d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
-  el('date').textContent=d.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'});
+  const h=d.getHours(), m=String(d.getMinutes()).padStart(2,'0');
+  el('time').textContent=state.hourFormat===12 ? (h%12||12)+':'+m+(h<12?' AM':' PM') : String(h).padStart(2,'0')+':'+m;
+  if (state.lang==='en') {
+    const n=d.getDate(), end=n%100>=11 && n%100<=13 ? 'th' : ['th','st','nd','rd'][n%10] || 'th';
+    el('date').textContent=d.toLocaleDateString('en-US',{month:'long'})+' '+n+end;
+  } else el('date').textContent=d.toLocaleDateString('pt-BR',{weekday:'short',month:'short',day:'numeric'});
+  el('date').style.textTransform=state.lang==='en'?'none':'';
 }
 Phone.backgroundSound(state.ambience);
 if (state.reduced) el('home').classList.remove('awaiting-open');
