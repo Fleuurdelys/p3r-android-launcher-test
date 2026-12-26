@@ -20,6 +20,12 @@ openAppMenu=app=>{
     const b=cancel.cloneNode(); b.textContent=text; b.onclick=action; box.insertBefore(b,cancel); return b;
   };
   add(T('Abrir ao tocar no relógio','Open when tapping the clock'),()=>{state.clockApp=app.id; persist(); closeAppMenu();});
+  const favorite=(state.favorites||[]).includes(app.id);
+  add(favorite?T('Remover dos favoritos','Remove from favorites'):T('Favoritar','Add to favorites'),()=>{
+    const list=(state.favorites||[]).filter(id=>id!==app.id);
+    if (!favorite) list.push(app.id);
+    state.favorites=list; persist(); closeAppMenu(); renderDrawer();
+  });
   add(T('Renomear','Rename'),()=>{
     const input=document.createElement('input'); input.value=app.label; input.maxLength=30;
     input.style.cssText='width:100%;font-size:20px;padding:10px;user-select:text';
@@ -130,6 +136,7 @@ control('previous','previous'); const toggle=control('play','toggle'); control('
 for (const type of ['pointerdown','pointerup','click']) player.addEventListener(type,e=>e.stopPropagation());
 card.parentElement.append(player);
 function showMedia() {
+  if (document.hidden) return;
   let data=null;
   try { data=JSON.parse(Phone.media()||'null'); } catch (e) {}
   player.style.display=data?'block':'none';
@@ -229,7 +236,7 @@ const words=english?{}:{'System':'Sistema','Back':'Voltar','‹ Back':'‹ Volta
 'ON':'SIM','OFF':'NÃO','No matching apps.':'Nenhum app encontrado.'};
 function translate(node) {
   if (node.nodeType===3) {
-    if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,#full,#lock,script,style')) return;
+    if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,#full,#lock,#cal,script,style')) return;
     const t=node.data.trim();
     const hidden=english && t.match(/^Ver escondidos \((\d+)\)$/);
     const out=hidden?'Show hidden ('+hidden[1]+')':english&&t==='Ocultar escondidos'?'Hide hidden apps':words[t] || (!english && t.startsWith('Open ')?'Abrir '+(words[t.slice(5)]||t.slice(5)):null);
@@ -313,4 +320,113 @@ function showHiddenList() {
   goHome=()=>{closeLock(); lockHome();};
   const lockForeground=setForeground;
   setForeground=active=>{if (!active && lockListOpen) closeLock(); lockForeground(active);};
+}
+
+// Fluidez: a busca espera você parar de digitar, e a gaveta entra suavemente
+{
+  const search=el('drawerSearch'), type=search.oninput; let wait;
+  search.oninput=e=>{clearTimeout(wait); wait=setTimeout(()=>type.call(search,e),120);};
+  const style=document.createElement('style');
+  style.textContent='.touch-fx :is(.drawer-tile,#player button,#full button){transition:transform .12s ease-out}.touch-fx :is(.drawer-tile,#player button,#full button):active{transform:scale(.9)}';
+  document.head.append(style);
+  const open=openDrawer;
+  openDrawer=()=>{
+    open();
+    if (!state.reduced) el('drawerGroups').animate(
+      [{opacity:0,transform:'translateY(24px)'},{opacity:1,transform:'none'}],{duration:220,easing:'ease-out'});
+  };
+}
+
+// Reação ao toque: desligada por padrão, ainda em teste
+{
+  const apply=()=>document.body.classList.toggle('touch-fx',state.touchFx===1);
+  choice(T('Reação ao toque (TESTE)','Touch feedback (TEST)'),'touchFx',[[0,T('Não','Off')],[1,T('Sim','On')]],0);
+  el('custom').lastChild.querySelector('select').addEventListener('change',apply);
+  apply();
+}
+
+// Tempo da música na tela cheia, no espaço abaixo dos botões
+{
+  const bar=document.createElement('div');
+  bar.style.cssText='position:absolute;left:24px;right:24px;bottom:12px;display:flex;align-items:center;gap:10px;font:bold 12px UI,sans-serif';
+  const now=document.createElement('span'), end=document.createElement('span');
+  const track=document.createElement('div'), fill=document.createElement('div');
+  track.style.cssText='flex:1;height:4px;background:#ffffff40';
+  fill.style.cssText='width:0;height:100%;background:var(--accent)';
+  track.append(fill); bar.append(now,track,end); full.append(bar);
+  const clockText=ms=>Math.floor(ms/60000)+':'+String(Math.floor(ms/1000)%60).padStart(2,'0');
+  const tick=()=>{
+    if (full.style.display==='none' || document.hidden) return;
+    let data=null; try { data=JSON.parse(Phone.media()||'null'); } catch (e) {}
+    bar.style.visibility=data&&data.duration>0?'visible':'hidden';
+    if (!data || !(data.duration>0)) return;
+    const at=Math.min(data.position,data.duration);
+    now.textContent=clockText(at); end.textContent=clockText(data.duration);
+    fill.style.width=(at/data.duration*100)+'%';
+  };
+  setInterval(tick,500);
+}
+
+// Calendário com fases da lua e período do dia
+{
+  // 0 = nova, 0.5 = cheia
+  const phase=d=>{const p=((d-Date.UTC(2000,0,6,18,14))/86400000/29.530588853)%1; return p<0?p+1:p;};
+  const moonName=p=>[T('Lua nova','New moon'),T('Crescente','Waxing crescent'),T('Quarto crescente','First quarter'),T('Crescente gibosa','Waxing gibbous'),
+    T('Lua cheia','Full moon'),T('Minguante gibosa','Waning gibbous'),T('Quarto minguante','Last quarter'),T('Minguante','Waning crescent')][Math.round(p*8)%8];
+  const moon=(p,size,dark)=>{
+    const q=p<0.5?p:1-p, rx=Math.abs(Math.cos(2*Math.PI*q))*10;
+    return '<svg viewBox="-11 -11 22 22" width="'+size+'" height="'+size+'" style="vertical-align:middle"><circle r="10" fill="'+dark+'"/>'+
+      '<path transform="scale('+(p<0.5?1:-1)+',1)" d="M0,-10A10,10 0 0 1 0,10A'+rx+',10 0 0 '+(q<0.25?0:1)+' 0,-10Z" fill="#ffd84a"/></svg>';
+  };
+  const period=h=>h<5?T('Madrugada','Late night'):h<12?T('Manhã','Morning'):h<18?T('Tarde','Afternoon'):T('Noite','Evening');
+
+  const line=document.createElement('span'); card.append(line);
+  const update=()=>{const d=new Date(); line.innerHTML=moon(phase(d),14,'#071440')+' '+period(d.getHours());};
+  update(); setInterval(update,60000);
+
+  const cal=document.createElement('div'); cal.id='cal';
+  cal.style.cssText='position:fixed;inset:0;z-index:180;display:none;overflow:auto;padding:40px 14px;background:linear-gradient(#1668d8,#061a8c 60%,#030a4a);color:#fff;font-family:UI,sans-serif;font-style:italic';
+  document.body.append(cal);
+  let month;
+  const button=(text,action)=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=text; b.onclick=action;
+    b.style.cssText='background:#071052;color:#fff;border:0;border-bottom:3px solid var(--accent);padding:10px 18px;font:italic bold 18px UI,sans-serif';
+    return b;
+  };
+  function draw() {
+    const today=new Date(), locale=english?'en-US':'pt-BR';
+    const title=document.createElement('h2'); title.textContent=month.toLocaleDateString(locale,{month:'long',year:'numeric'});
+    const nav=document.createElement('div'); nav.style.cssText='display:flex;justify-content:space-between';
+    const go=n=>()=>{month=new Date(month.getFullYear(),month.getMonth()+n,1); sound('confirm'); draw();};
+    nav.append(button('‹',go(-1)),button(T('Fechar','Close'),closeCal),button('›',go(1)));
+    const grid=document.createElement('div'); grid.style.cssText='display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center';
+    const info=document.createElement('p'); info.style.cssText='text-align:center;font-size:18px';
+    const describe=d=>{info.textContent=d.toLocaleDateString(locale,{day:'numeric',month:'long'})+' · '+moonName(phase(d));};
+    for (let i=0;i<7;i++) {
+      const head=document.createElement('b'); head.textContent=new Date(2023,0,1+i).toLocaleDateString(locale,{weekday:'narrow'});
+      head.style.color=i===0?'#ff6b9d':'#7ff3ff'; grid.append(head);
+    }
+    for (let i=0;i<month.getDay();i++) grid.append(document.createElement('span'));
+    const days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+    for (let n=1;n<=days;n++) {
+      const d=new Date(month.getFullYear(),month.getMonth(),n,12), cell=document.createElement('button');
+      cell.type='button'; cell.innerHTML=n+'<br>'+moon(phase(d),16,'#1d2a6e');
+      const isToday=d.toDateString()===today.toDateString();
+      cell.style.cssText='padding:8px 0;border:0;color:'+(d.getDay()===0?'#ff6b9d':'#fff')+';font:italic bold 17px UI,sans-serif;background:'+(isToday?'var(--accent)':'#07105299');
+      cell.onclick=()=>describe(d); grid.append(cell);
+    }
+    describe(month.getMonth()===today.getMonth() && month.getFullYear()===today.getFullYear()?today:month);
+    cal.replaceChildren(nav,title,grid,info);
+  }
+  function openCal() {
+    const d=new Date(); month=new Date(d.getFullYear(),d.getMonth(),1);
+    sound('confirm'); wipe('arrow',()=>{draw(); cal.style.display='block';});
+  }
+  function closeCal() { sound('back'); wipe('diagonal',()=>{cal.style.display='none';}); }
+  // Tocar na data abre o calendário; a hora continua abrindo o atalho
+  for (const target of [el('date'),line]) target.addEventListener('click',e=>{e.stopPropagation(); openCal();});
+  const calBack=goBack;
+  goBack=()=>{if (cal.style.display!=='none') closeCal(); else calBack();};
+  const calHome=goHome;
+  goHome=()=>{cal.style.display='none'; calHome();};
 }
