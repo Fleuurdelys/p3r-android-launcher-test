@@ -61,10 +61,10 @@ function openDrawer() {
 }
 function renderDrawer() {
   const scroll=drawerScroll.scrollTop, query=foldName(el('drawerSearch').value.trim());
-  const matches=apps.filter(a=>(showHidden && apps.some(isHidden) ? isHidden(a) : !isHidden(a)) && foldName(a.label).includes(query)).sort((a,b)=>nameOrder.compare(a.label,b.label));
+  const matches=apps.filter(a=>(showHidden && apps.some(isHidden) ? isHidden(a) : !isHidden(a)) && query.split(/\s+/).every(w=>foldName(a.label+' '+(a.original||'')).includes(w))).sort((a,b)=>nameOrder.compare(a.label,b.label));
   const groups=new Map();
   for (const app of matches) {
-    const initial=initialOf(app.label);
+    const initial=query?'⌕':initialOf(app.label);
     if (!groups.has(initial)) groups.set(initial,[]);
     groups.get(initial).push(app);
   }
@@ -80,6 +80,15 @@ function renderDrawer() {
   recent.hidden=!recents.length;
   strip.replaceChildren(...recents.map(drawerTile));
   if (recents.length) index('↑','Jump to recently used apps',recent);
+  if (query) groups.get('⌕')?.sort((a,b)=>foldName(b.label).startsWith(query)-foldName(a.label).startsWith(query));
+  const favorites=query?[]:matches.filter(a=>(state.favorites||[]).includes(a.id));
+  if (favorites.length) {
+    const section=document.createElement('section'); section.className='letter-section';
+    const title=document.createElement('h2'); title.textContent='★';
+    const grid=document.createElement('div'); grid.className='app-grid';
+    grid.append(...favorites.map(drawerTile)); section.append(title,grid); content.append(section);
+    index('★','Jump to favorites',section);
+  }
   for (const key of [...groups.keys()].sort((a,b)=>a==='#'?-1:b==='#'?1:nameOrder.compare(a,b))) {
     const section=document.createElement('section'); section.className='letter-section';
     const title=document.createElement('h2'); title.textContent=key;
