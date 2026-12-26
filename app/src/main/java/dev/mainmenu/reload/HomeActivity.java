@@ -101,7 +101,10 @@ public class HomeActivity extends Activity {
                 bytes = stream.toByteArray(); icons.put(id, bytes);
             } catch (RuntimeException ignored) { /* A package may be removed during decoding. */ }
         }
-        return new WebResourceResponse("image/png", null, new ByteArrayInputStream(bytes == null ? new byte[0] : bytes));
+        WebResourceResponse response = new WebResourceResponse("image/png", null,
+                new ByteArrayInputStream(bytes == null ? new byte[0] : bytes));
+        response.setResponseHeaders(Collections.singletonMap("Cache-Control", "no-store"));
+        return response;
     }
 
     private String loadedPack;
@@ -128,11 +131,37 @@ public class HomeActivity extends Activity {
                                 parser.getAttributeValue(null, "drawable"));
                 }
                 loadedPack = pack;
+                String found = "Icon pack: " + packNames.size() + " icons";
+                runOnUiThread(() -> Toast.makeText(this, found, Toast.LENGTH_LONG).show());
             }
             String drawable = packNames.get(name.toString());
             int id = drawable == null ? 0 : res.getIdentifier(drawable, "drawable", pack);
             return id == 0 ? null : res.getDrawable(id, null);
         } catch (Exception e) { return null; }
+    }
+
+    private void askDeviceLock() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle("Reload Home")
+                    .setAllowedAuthenticators(
+                            android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+                            | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+                    .build().authenticate(new CancellationSignal(), getMainExecutor(),
+                    new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+                        @Override public void onAuthenticationSucceeded(
+                                android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                            js("unlocked()");
+                        }
+                    });
+        } else {
+            Intent ask = getSystemService(android.app.KeyguardManager.class)
+                    .createConfirmDeviceCredentialIntent("Reload Home", null);
+            if (ask != null) startActivityForResult(ask, 7);
+        }
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 7 && result == RESULT_OK && ready) js("unlocked()");
     }
 
     private boolean usageAllowed() {
@@ -311,7 +340,29 @@ public class HomeActivity extends Activity {
         @JavascriptInterface public void setIconPack(String pack) {
             prefs.edit().putString("iconPack", pack).commit();
             icons.evictAll();
+            runOnUiThread(() -> web.clearCache(true));
         }
+        @JavascriptInterface public String lockMode() { return prefs.getString("lockMode", ""); }
+        @JavascriptInterface public boolean hasDeviceLock() {
+            return getSystemService(android.app.KeyguardManager.class).isDeviceSecure();
+        }
+        @JavascriptInterface public void useDeviceLock() { prefs.edit().putString("lockMode", "device").apply(); }
+        @JavascriptInterface public void setPassword(String password) {
+            String salt = UUID.randomUUID().toString();
+            prefs.edit().putString("lockSalt", salt).putString("lockHash", hash(salt + password))
+                    .putString("lockMode", "password").apply();
+        }
+        @JavascriptInterface public boolean checkPassword(String password) {
+            return hash(prefs.getString("lockSalt", "") + password).equals(prefs.getString("lockHash", null));
+        }
+        private String hash(String text) {
+            try {
+                byte[] bytes = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
+            } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        }
+        @JavascriptInterface public void unlockDevice() { runOnUiThread(HomeActivity.this::askDeviceLock); }
         @JavascriptInterface public int battery() {
             return ((android.os.BatteryManager) getSystemService(BATTERY_SERVICE))
                     .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
