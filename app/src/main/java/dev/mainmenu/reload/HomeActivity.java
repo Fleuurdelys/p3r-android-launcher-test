@@ -292,9 +292,8 @@ public class HomeActivity extends Activity {
             if (listener == null) return false;
             try {
                 for (android.service.notification.StatusBarNotification n : listener.getActiveNotifications())
-                    if (n.getPackageName().equals(pkg)
-                            && n.getNotification().extras.containsKey("android.mediaSession")) return true;
-            } catch (RuntimeException e) { return false; }
+                    if (n.getPackageName().equals(pkg)) return true;
+            } catch (RuntimeException e) { return true; }
             return false;
         }
         private boolean playing(android.media.session.MediaController c) {
