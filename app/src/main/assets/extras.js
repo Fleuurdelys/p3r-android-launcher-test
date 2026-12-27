@@ -116,9 +116,9 @@ const access=document.createElement('button'); access.type='button'; access.clas
 access.textContent=T('Liberar player (notificações)','Allow player (notification access)');
 access.onclick=()=>Phone.openNotificationAccess(); el('custom').append(access);
 const player=document.createElement('div'); player.id='player';
-player.style.cssText="position:absolute;left:18px;right:18px;height:92px;z-index:20;display:none;padding:8px 12px;color:#fff;background:linear-gradient(90deg,#08209ee0 45%,#08209e00 75%),url(player.jpg) center 35%/cover;border-bottom:4px solid var(--accent)";
+player.style.cssText="position:absolute;left:18px;right:18px;height:60px;z-index:20;display:none;padding:8px 12px;color:#fff;background:linear-gradient(90deg,#08209ee0 45%,#08209e00 75%),url(player.jpg) center 35%/cover;border-bottom:4px solid var(--accent)";
 const song=document.createElement('div'), artist=document.createElement('div');
-for (const line of [song,artist]) line.style.cssText='width:62%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:italic bold 17px UI,sans-serif';
+for (const line of [song,artist]) line.style.cssText='width:calc(100% - 138px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font:italic bold 17px UI,sans-serif';
 artist.style.fontSize='13px';
 player.append(song,artist);
 const ICONS={
@@ -128,7 +128,7 @@ const ICONS={
 const svg=(name,size)=>'<svg viewBox="0 0 24 24" width="'+size+'" height="'+size+'" fill="#fff" style="pointer-events:none"><path d="'+ICONS[name]+'"/></svg>';
 const control=(icon,command)=>{
   const b=document.createElement('button'); b.type='button'; b.innerHTML=svg(icon,24);
-  b.style.cssText='width:48px;height:40px;background:none;border:0;color:#fff;font-size:22px';
+  b.style.cssText='position:absolute;top:8px;right:'+({previous:92,toggle:48,next:4}[command])+'px;width:44px;height:42px;padding:0;background:none;border:0';
   b.onclick=()=>{Phone.mediaControl(command); setTimeout(showMedia,300);};
   player.append(b); return b;
 };
@@ -141,7 +141,7 @@ function showMedia() {
   try { data=JSON.parse(Phone.media()||'null'); } catch (e) {}
   player.style.display=data?'block':'none';
   if (!data) return;
-  player.style.top=(card.offsetTop+card.offsetHeight+14)+'px';
+  player.style.top=(state.dateStyle===1?140:card.offsetTop+card.offsetHeight+14)+'px';
   song.textContent=data.title||''; artist.textContent=data.artist||'';
   toggle.innerHTML=svg(data.playing?'pause':'play',24);
   updateFull(data);
@@ -418,6 +418,9 @@ function showHiddenList() {
     }
     describe(month.getMonth()===today.getMonth() && month.getFullYear()===today.getFullYear()?today:month);
     cal.replaceChildren(nav,title,grid,info);
+    if (!state.reduced) [...grid.children].forEach((cell,i)=>cell.animate(
+      [{opacity:0,transform:'translateY(14px) scale(.85)'},{opacity:1,transform:'none'}],
+      {duration:320,delay:i*9,easing:'cubic-bezier(.2,.8,.2,1)',fill:'backwards'}));
   }
   function openCal() {
     const d=new Date(); month=new Date(d.getFullYear(),d.getMonth(),1);
@@ -460,19 +463,28 @@ function showHiddenList() {
       screen.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'}).onfinish=()=>screen.remove();
     };
     screen.onclick=close;
-    // Azul sobe no escuro, abre numa faixa, o dia avança e a faixa sai por cima
+    // Número grande apagado atrás da lua: dias até a próxima data ou a lua cheia
+    let left=0;
+    for (let n=1;n<=366 && !left;n++) if (eventOn(new Date(now.getFullYear(),now.getMonth(),now.getDate()+n,12))) left=n;
+    if (!left) left=Math.ceil(((0.5-phase(now)+1)%1)*29.53);
+    const big=add(screen,'left:'+(cx+dx*0.5)+'px;top:'+(cy-46)+'px;font-size:110px;line-height:1;color:#ffffff1f;rotate:17deg',String(left));
+    screen.insertBefore(big,strip);
     if (!state.reduced) {
-      const full={top:(-h*0.3)+'px',height:(h*1.6)+'px'}, thin={top:band.style.top,height:band.style.height};
-      band.animate([{...full,translate:'0 100vh'},{...full,translate:'0 0',offset:.3},{...full,translate:'0 0',offset:.6},{...thin,translate:'0 0'}],{duration:790});
-      for (const node of screen.children) if (node!==band) node.animate([{opacity:0},{opacity:1}],{duration:250,delay:650,fill:'backwards'});
+      const line=add(screen,'left:0;width:100%;top:'+(h*0.45)+'px;height:2px;background:#fff');
+      line.animate([{transform:'scaleX(0)',opacity:1},{transform:'scaleX(1)',opacity:1},{transform:'rotate('+angle+'deg)',opacity:0}],{duration:450,fill:'forwards'});
+      for (const node of screen.children) if (node!==line) node.animate([{opacity:0},{opacity:1}],{duration:350,delay:200,fill:'backwards'});
+      band.animate([{translate:'-30% 0'},{translate:'0 0'}],{duration:500,easing:'ease-out'});
       strip.animate([{transform:'translate('+dx+'px,'+(-dy)+'px)'},{transform:'none'}],
-        {duration:410,delay:1750,easing:'cubic-bezier(.6,0,.2,1)',fill:'both'});
-      band.animate([{transform:band.style.transform},{transform:'translateY(-110vh) rotate(17deg)'}],{duration:340,delay:4000,easing:'ease-in',fill:'forwards'});
+        {duration:380,delay:1050,easing:'cubic-bezier(.45,0,.15,1)',fill:'both'});
+      // No fim a faixa cresce, some, e a tela escurece
+      band.animate([{transform:'rotate(17deg) scaleY(1)',opacity:1},{transform:'rotate(17deg) scaleY(2.2)',opacity:0}],{duration:450,delay:3700,fill:'forwards'});
+      big.animate([{opacity:1},{opacity:0}],{duration:300,delay:3800,fill:'forwards'});
+      strip.animate([{opacity:1},{opacity:0}],{duration:350,delay:4200,fill:'forwards'});
     }
-    rings.forEach((ring,i)=>ring.animate([{opacity:0,transform:'scale(.3)'},{opacity:.9,transform:'none'}],
-      {duration:350,delay:2200+i*150,fill:'forwards'}));
+    rings.forEach((ring,i)=>ring.animate([{opacity:0,transform:'scale(.3)'},{opacity:.9,transform:'scale(1)',offset:.4},{opacity:0,transform:'scale(1.3)'}],
+      {duration:900,delay:1600+i*140,fill:'both'}));
     sound('confirm');
-    setTimeout(close,4600);
+    setTimeout(()=>{if (!done) wipe('diagonal',()=>{done=true; screen.remove();});},state.reduced?2500:4500);
   }
   const checkDay=()=>{
     const today=new Date().toDateString();
@@ -483,7 +495,6 @@ function showHiddenList() {
   };
   const dayForeground=setForeground;
   setForeground=active=>{dayForeground(active); if (active) checkDay();};
-  checkDay();
   choice(T('Calendário na 1ª abertura do dia','Calendar on first open of the day'),'dayChange',[[0,T('Sim','On')],[1,T('Não','Off')]],0);
   const preview=document.createElement('button'); preview.type='button'; preview.className='option';
   preview.textContent=T('Ver passagem de dia','Preview day change'); preview.onclick=playDay;
@@ -532,16 +543,42 @@ function showHiddenList() {
     add('left:4px;top:4px;font:italic 900 52px/1 UI,sans-serif;color:#0a1466aa;text-shadow:none',word.toUpperCase());
     add('left:12px;top:12px;font-size:38px;line-height:1',two(today.getDate())+'/'+two(today.getMonth()+1));
     add('left:112px;top:18px;width:36px;height:30px;clip-path:polygon(0 0,100% 0,50% 100%);background:'+(day===0?'#e3203f':day===6?'#1fa6e8':'#0a1466'));
-    add('left:114px;top:18px;font-size:19px',today.toLocaleDateString(english?'en-US':'pt-BR',{weekday:'short'}).replace('.',''));
-    add('left:12px;right:80px;top:56px;text-align:center;font-size:20px;color:#35f0f5',period(now.getHours()));
-    add('left:150px;top:12px;width:40px;text-align:center;font-size:9px;letter-spacing:2px',next?T('LIMITE','LIMIT'):T('CHEIA','FULL'));
-    add('left:150px;top:24px;width:40px;text-align:center;font-size:30px;color:#ffe52e',left);
-    add('right:4px;top:22px;line-height:0;border:3px solid #ffd84a;border-radius:50%').innerHTML=moon(phase(today),34,'#4a4530');
+    add('left:115px;top:18px;font-size:17px',today.toLocaleDateString(english?'en-US':'pt-BR',{weekday:'short'}).replace('.',''));
+    add('left:12px;right:80px;top:56px;text-align:center;font-size:19px;color:#35f0f5',period(now.getHours())+' · '+el('time').textContent);
+    add('left:158px;top:12px;width:34px;text-align:center;font-size:9px;letter-spacing:2px',next?T('LIMITE','LIMIT'):T('CHEIA','FULL'));
+    add('left:158px;top:24px;width:34px;text-align:center;font-size:26px;color:#ffe52e',left);
+    const orb=add('right:2px;top:24px;line-height:0;border:3px solid #ffd84a;border-radius:50%');
+    orb.innerHTML=moon(phase(today),30,'#4a4530');
+    if (!state.reduced) {
+      const loop={iterations:Infinity,direction:'alternate',easing:'ease-in-out'};
+      orb.animate([{boxShadow:'0 0 2px #ffd84a'},{boxShadow:'0 0 18px #ffd84a'}],{duration:1400,...loop});
+      const run={iterations:Infinity,easing:'linear'};
+      // Onda clara, palavra correndo atrás e triângulos que passam
+      const wave=add('left:-40px;width:320px;top:30px;height:34px;background:#22b8ff66;clip-path:polygon(0 60%,18% 20%,36% 55%,55% 10%,74% 50%,100% 15%,100% 70%,0 100%)');
+      wave.animate([{translate:'-30px 0'},{translate:'30px 0'}],{duration:2600,...loop});
+      const ghost=hud.children[0].cloneNode(true); ghost.style.color='#1e8cff77'; ghost.style.top='14px';
+      ghost.animate([{translate:'30px 0'},{translate:'-30px 0'}],{duration:4200,...loop});
+      hud.prepend(wave,ghost);
+      ghost.nextSibling.animate([{translate:'-22px 0'},{translate:'22px 0'}],{duration:3600,...loop});
+      for (let n=0;n<4;n++) {
+        const tri=add('left:0;top:'+(14+n*13)+'px;width:'+(7+n)+'px;height:'+(9+n)+'px;background:#fffc;clip-path:polygon(50% 0,100% 100%,0 100%)');
+        tri.animate([{transform:'translateX(-20px) rotate(0)'},{transform:'translateX(250px) rotate(200deg)'}],{duration:4000+n*900,delay:-n*1300,...run});
+      }
+    }
   }
-  const showHud=()=>{hud.style.display=state.dayPanel===1?'none':'block';};
-  choice(T('Painel do dia','Day panel'),'dayPanel',[[0,T('Sim','On')],[1,T('Não','Off')]],0);
+  const showHud=()=>{
+    const reload=state.dateStyle===1;
+    hud.style.display=reload?'block':'none'; card.style.display=reload?'none':'';
+  };
+  choice(T('Data','Date'),'dateStyle',[[0,'Launcher'],[1,'Reload']],0);
   el('custom').lastChild.querySelector('select').addEventListener('change',showHud);
+  const enter=()=>{
+    if (!state.reduced) hud.animate([{opacity:0,transform:'translateX(100%)'},{opacity:1,transform:'none'}],{duration:550,easing:'cubic-bezier(.2,.8,.2,1)'});
+  };
+  const hudForeground=setForeground;
+  setForeground=active=>{hudForeground(active); if (active) {paint(); enter();}};
   showHud(); paint(); setInterval(paint,60000);
+  checkDay(); // só depois que as datas marcadas já existem
 }
 
 // Player "Social Link": personagem em camadas e a capa do álbum flutuando
@@ -571,22 +608,24 @@ function showHiddenList() {
       {duration:900,easing:'cubic-bezier(.2,.75,.25,1)'});
   };
   card.onclick=()=>{sound('confirm'); spin();};
-  let shown=null, wasPlaying=false;
+  let shown=null, wasPlaying=null;
+  if (!state.reduced) card.style.transition='left .6s cubic-bezier(.3,.8,.3,1),top .6s cubic-bezier(.3,.8,.3,1),width .6s,height .6s,rotate .6s';
   const base=updateFull;
   updateFull=data=>{
     base(data);
-    if (full.style.display==='none') {wasPlaying=false; return;}
+    if (full.style.display==='none') {wasPlaying=null; return;}
     const social=state.playerStyle===1;
     scene.style.display=social?'block':'none';
     cover.style.display=art.style.display=social?'none':'block';
-    card.style.display=social&&data.playing?'block':'none';
-    if (!social || !data.playing) {wasPlaying=false; return;}
+    if (!social) {shown=null; wasPlaying=null; return;}
+    card.style.display='block';
     const key=data.title+'|'+data.artist;
-    const enter=!wasPlaying || key!==shown;
-    wasPlaying=true;
-    if (!enter) return;
-    shown=key;
-    let image=''; try { image=Phone.mediaArt(); } catch (e) {}
+    if (data.playing===wasPlaying && key===shown) return;
+    wasPlaying=data.playing; shown=key;
+    Object.assign(card.style,data.playing
+      ?{left:'27.8%',top:'20.2%',width:'33.3%',height:'22%',rotate:'-8deg'}
+      :{left:'75%',top:'25%',width:'14%',height:'15%',rotate:'12deg'});
+    let image=''; if (data.playing) try { image=Phone.mediaArt(); } catch (e) {}
     picture.style.backgroundImage='url('+(image||'carta.png')+')';
     spin();
   };
@@ -605,6 +644,6 @@ function showHiddenList() {
     choice(T(pt,en),'hide_'+name,[[0,T('Sim','Yes')],[1,T('Não','No')]],0);
     el('custom').lastChild.querySelector('select').addEventListener('change',apply);
   }
-  choice(T('Estilo do player','Player style'),'playerStyle',[[0,T('Clássico','Classic')],[1,'Social Link']],0);
+  choice(T('Estilo do player','Player style'),'playerStyle',[[0,'Status'],[1,'Social Link']],0);
   apply();
 }
