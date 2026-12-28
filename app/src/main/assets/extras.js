@@ -553,13 +553,18 @@ function showHiddenList() {
       const loop={iterations:Infinity,direction:'alternate',easing:'ease-in-out'};
       orb.animate([{boxShadow:'0 0 2px #ffd84a'},{boxShadow:'0 0 18px #ffd84a'}],{duration:1400,...loop});
       const run={iterations:Infinity,easing:'linear'};
-      // Onda clara, palavra correndo atrás e triângulos que passam
-      const wave=add('left:-40px;width:320px;top:30px;height:34px;background:#22b8ff66;clip-path:polygon(0 60%,18% 20%,36% 55%,55% 10%,74% 50%,100% 15%,100% 70%,0 100%)');
-      wave.animate([{translate:'-30px 0'},{translate:'30px 0'}],{duration:2600,...loop});
-      const ghost=hud.children[0].cloneNode(true); ghost.style.color='#1e8cff77'; ghost.style.top='14px';
-      ghost.animate([{translate:'30px 0'},{translate:'-30px 0'}],{duration:4200,...loop});
-      hud.prepend(wave,ghost);
-      ghost.nextSibling.animate([{translate:'-22px 0'},{translate:'22px 0'}],{duration:3600,...loop});
+      // A palavra fica parada: só as ondas passam por cima dela, como água
+      const word=hud.children[0];
+      const waves=[['#22b8ff66',24,7,80,2600],['#35e0ff44',34,5,120,4200],['#0a2fd0aa',48,6,60,3400]].map(([color,top,height,period,time])=>{
+        const points=[];
+        for (let x=0;x<=400;x+=10) points.push(x+'px '+(height+height*Math.sin(2*Math.PI*x/period)).toFixed(1)+'px');
+        points.push('400px 100%','0 100%');
+        const wave=add('left:'+(-period)+'px;width:400px;top:'+top+'px;height:'+(height*2+10)+'px;background:'+color);
+        wave.style.clipPath='polygon('+points.join(',')+')';
+        wave.animate([{transform:'translateX(0)'},{transform:'translateX('+period+'px)'}],{duration:time,...run});
+        return wave;
+      });
+      word.after(...waves);
       for (let n=0;n<4;n++) {
         const tri=add('left:0;top:'+(14+n*13)+'px;width:'+(7+n)+'px;height:'+(9+n)+'px;background:#fffc;clip-path:polygon(50% 0,100% 100%,0 100%)');
         tri.animate([{transform:'translateX(-20px) rotate(0)'},{transform:'translateX(250px) rotate(200deg)'}],{duration:4000+n*900,delay:-n*1300,...run});
@@ -593,14 +598,31 @@ function showHiddenList() {
   const body=layer('left:-23.3%;top:-2.5%;width:120.7%;height:82.2%;background:url(corpo.webp) center/100% 100%');
   // Esconde o corte de baixo do desenho
   layer('left:0;right:0;top:64%;height:40%;background:linear-gradient(transparent,#0a0fa6 40%)');
-  const hand=layer('left:73.1%;top:13.2%;width:26.2%;height:36.7%;background:url(mao.webp) center/contain no-repeat');
+  // Mão em 11 quadros: 0 segura a carta, 7 aberta, 8 a 10 mexem os dedos
+  const hand=layer('left:37%;top:0;width:62.2%;height:41.1%;background:url(maos.webp) 0 0/1100% 100%;pointer-events:none');
+  if (!state.reduced) hand.style.transition='left .65s ease,top .65s ease';
+  let frame=0, step=1, timer;
+  const show=()=>{hand.style.backgroundPositionX=(frame*10)+'%';};
+  const pose=open=>{
+    clearInterval(timer);
+    hand.style.left=open?'49.1%':'37%'; hand.style.top=open?'8.1%':'0';
+    hand.style.zIndex=open?1:3;
+    if (state.reduced) {frame=open?7:0; show(); return;}
+    timer=setInterval(()=>{
+      if (!open) {if (frame>0) frame=Math.max(0,Math.min(frame,7)-1); else clearInterval(timer);}
+      else if (frame<7) frame++;
+      else {if (frame>=10) step=-1; else if (frame<=7) step=1; frame+=step; clearInterval(timer); timer=setInterval(idle,220);}
+      show();
+    },75);
+  };
+  const idle=()=>{if (frame>=10) step=-1; else if (frame<=7) step=1; frame+=step; show();};
   const card=layer('left:27.8%;top:20.2%;width:33.3%;height:22%;rotate:-8deg;perspective:700px;display:none;cursor:pointer');
   const picture=document.createElement('div');
   picture.style.cssText='position:absolute;inset:0;border:4px solid #fff;box-shadow:0 10px 28px #0008;background:center/cover';
   card.append(picture); stage.append(scene);
   loop(water,[{transform:'translateX(-2%)'},{transform:'translateX(2%)'}],4200);
   loop(body,[{translate:'-0.3% -0.35%'},{translate:'0.3% 0.35%'}],1600);
-  loop(hand,[{translate:'0 -7px',rotate:'-2deg'},{translate:'0 7px',rotate:'2deg'}],1900);
+  loop(hand,[{translate:'0 -5px'},{translate:'0 5px'}],1900);
   loop(card,[{translate:'0 -10px'},{translate:'0 10px'}],2100);
   const spin=()=>{
     if (!state.reduced) picture.animate(
@@ -624,7 +646,8 @@ function showHiddenList() {
     wasPlaying=data.playing; shown=key;
     Object.assign(card.style,data.playing
       ?{left:'27.8%',top:'20.2%',width:'33.3%',height:'22%',rotate:'-8deg'}
-      :{left:'75%',top:'25%',width:'14%',height:'15%',rotate:'12deg'});
+      :{left:'46.3%',top:'12.2%',width:'22.2%',height:'20.2%',rotate:'-6deg'});
+    card.style.zIndex=2; pose(data.playing);
     let image=''; if (data.playing) try { image=Phone.mediaArt(); } catch (e) {}
     picture.style.backgroundImage='url('+(image||'carta.png')+')';
     spin();
