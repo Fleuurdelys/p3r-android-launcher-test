@@ -587,23 +587,22 @@ function showHiddenList() {
     hud.replaceChildren(); hud.style.background='none';
     const back=add('inset:0;background:linear-gradient(transparent,'+(dark?'#2f9a10ee':'#0b2fd0ee')+' 30%,'+(dark?'#2f9a10ee':'#0b2fd0ee')+' 70%,transparent)');
     back.style.webkitMaskImage='linear-gradient(90deg,transparent,#000 22%,#000 90%,transparent)';
-    const wave=(color,top,period,height,time,dir,shift=0)=>{
-      const points=[];
-      for (let x=0;x<=520;x+=10) points.push(x+'px '+(height+height*Math.sin(2*Math.PI*(x+shift)/period)).toFixed(1)+'px');
-      points.push('520px '+(height*2+14)+'px','0 '+(height+14)+'px');
-      const w=add('left:'+(-period)+'px;top:'+top+'px;width:520px;height:'+(height*2+16)+'px;background:'+color,'',back);
-      w.style.clipPath='polygon('+points.join(',')+')';
-      if (!state.reduced) w.animate([{transform:'translateX('+(dir<0?period:0)+'px)'},{transform:'translateX('+(dir<0?0:period)+'px)'}],{duration:time,iterations:Infinity});
-    };
-    wave(dark?'#8fe33a99':'#1d7bff99',12,200,13,5200,-1);
     const word=dark?T('Hora Sombria','Dark Hour'):event?(event.kind===0?T('Feriado','Holiday'):event.name):day%6===0?T('Final de Semana','Weekend'):T('Dia da Semana','Weekday');
-    add('left:0;top:4px','',hud).innerHTML='<svg width="232" height="64"><text x="6" y="54" textLength="220" lengthAdjust="spacingAndGlyphs" style="font:900 58px UI,sans-serif" fill="'+(dark?'#2c8a14':'#0a1a8a')+'"></text></svg>';
+    add('left:0;top:0','').innerHTML='<svg width="232" height="78"><text x="4" y="66" textLength="224" lengthAdjust="spacingAndGlyphs" style="font:900 74px UI,sans-serif" fill="'+(dark?'#2c8a14':'#0a1a8a')+'"></text></svg>';
     hud.lastChild.querySelector('text').textContent=word.toUpperCase();
-    const front=add('inset:0;overflow:hidden;opacity:.6');
-    front.style.webkitMaskImage=back.style.webkitMaskImage;
-    const hold=back.append.bind(back); back.append=n=>front.append(n);
-    wave(dark?'#b6f25a':'#2fb4ff',12,200,13,5200,-1,100);
-    back.append=hold;
+    // Duas faixas onduladas, de ponta a ponta, cruzando a palavra
+    const ribbons=add('inset:0;overflow:hidden','');
+    ribbons.style.webkitMaskImage=back.style.webkitMaskImage;
+    for (const [color,shift] of [[dark?'#6fd62acc':'#1785ffb0',0],[dark?'#b6f25a99':'#35c8ff8c',100]]) {
+      const edge=offset=>{
+        const points=[];
+        for (let x=0;x<=640;x+=8) points.push(x+','+(offset+13*Math.sin(2*Math.PI*(x+shift)/200)).toFixed(1));
+        return points;
+      };
+      const wave=add('left:-200px;top:0;line-height:0','',ribbons);
+      wave.innerHTML='<svg width="640" height="86"><polygon fill="'+color+'" points="'+edge(30).concat(edge(52).reverse()).join(' ')+'"/></svg>';
+      if (!state.reduced) wave.animate([{transform:'translateX(200px)'},{transform:'translateX(0)'}],{duration:4200,iterations:Infinity,easing:'linear'});
+    }
     add('left:12px;top:10px;font-size:36px;line-height:1',today.getDate()+'/'+(today.getMonth()+1));
     add('left:112px;top:14px;width:40px;height:34px;clip-path:polygon(0 0,100% 0,50% 100%);background:'+(day===0||dark?'#e3203f':day===6?'#e3503f':'#06103f'));
     add('left:118px;top:15px;font-size:16px',today.toLocaleDateString(english?'en-US':'pt-BR',{weekday:'short'}).replace('.','').replace(/^./,c=>c.toUpperCase()));
