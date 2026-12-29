@@ -237,7 +237,11 @@ public class HomeActivity extends Activity {
         if (ready && Intent.ACTION_MAIN.equals(intent.getAction())) js("goHome()");
     }
     @Override protected void onResume() {
-        super.onResume(); resumed = true; audio.setForeground(true); web.onResume(); activeChanged();
+        super.onResume(); resumed = true;
+        if (MediaListener.active == null) try {
+            android.service.notification.NotificationListenerService.requestRebind(
+                    new ComponentName(this, MediaListener.class));
+        } catch (RuntimeException ignored) { /* Access not granted yet. */ } audio.setForeground(true); web.onResume(); activeChanged();
         launcher.registerCallback(packages); listening = true; refresh();
     }
     @Override protected void onPause() {
@@ -249,6 +253,9 @@ public class HomeActivity extends Activity {
     @Override protected void onDestroy() {
         ready = false; catalogWorker.shutdownNow(); audio.release(); web.destroy(); super.onDestroy();
     }
+
+    private volatile String lastPlaying = "";
+    private volatile long lastPlayingAt;
 
     private final class Bridge {
         @JavascriptInterface public String preferences() { return prefs.getString("state", "{}"); }
@@ -280,7 +287,11 @@ public class HomeActivity extends Activity {
                 List<android.media.session.MediaController> list = manager.getActiveSessions(
                         new ComponentName(HomeActivity.this, MediaListener.class));
                 for (android.media.session.MediaController c : list)
-                    if (playing(c)) return c;
+                    if (playing(c)) {
+                        lastPlaying = c.getPackageName();
+                        lastPlayingAt = android.os.SystemClock.elapsedRealtime();
+                        return c;
+                    }
                 for (android.media.session.MediaController c : list)
                     if (hasNotification(c.getPackageName())) return c;
                 return null;
@@ -289,7 +300,9 @@ public class HomeActivity extends Activity {
         /** A paused player only counts while its media notification is still there. */
         private boolean hasNotification(String pkg) {
             MediaListener listener = MediaListener.active;
-            if (listener == null) return false;
+            // Logo após atualizar o app o serviço ainda está reconectando.
+            if (listener == null) return true;
+            if (pkg.equals(lastPlaying) && android.os.SystemClock.elapsedRealtime() - lastPlayingAt < 60000) return true;
             try {
                 for (android.service.notification.StatusBarNotification n : listener.getActiveNotifications())
                     if (n.getPackageName().equals(pkg)) return true;
