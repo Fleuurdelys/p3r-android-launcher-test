@@ -233,7 +233,7 @@ const words=english?{}:{'System':'Sistema','Back':'Voltar','‹ Back':'‹ Volta
 'Background sound':'Música de fundo','App icons on home':'Ícones no início',
 'Android usage access is on.':'O acesso de uso do Android está ativado.',
 'Recents use launches from Reload Home. Enable Android usage access to include apps opened elsewhere.':'Os recentes mostram o que você abre por aqui. Ative o acesso de uso do Android para incluir apps abertos por fora.',
-'ON':'SIM','OFF':'NÃO','No matching apps.':'Nenhum app encontrado.'};
+'ON':'ATIVADO','OFF':'DESATIVADO','No matching apps.':'Nenhum app encontrado.'};
 function translate(node) {
   if (node.nodeType===3) {
     if (node.parentElement?.closest('.drawer-tile,#appList,#appMenu,#player,#full,#lock,#cal,#hud,script,style')) return;
@@ -256,8 +256,11 @@ function lockScreen(title) {
   closeLock();
   lockPanel=document.createElement('div'); lockPanel.id='lock';
   lockPanel.style.cssText='position:fixed;inset:0;z-index:150;overflow:auto;padding:48px 24px;background:#071052;color:#fff;font-family:UI,sans-serif';
-  const h=document.createElement('h2'); h.textContent=title; lockPanel.append(h);
-  lockButton(T('‹ Voltar','‹ Back'),closeLock);
+  lockPanel.style.background='linear-gradient(160deg,#1668d8,#0a1a8c 45%,#05092f)';
+  const back=lockButton(T('‹ Voltar','‹ Back'),closeLock); back.style.width='auto'; back.style.margin='0 0 20px';
+  const h=document.createElement('h2'); h.textContent=title;
+  h.style.cssText='display:inline-block;margin:0 0 24px;padding:10px 28px 10px 18px;background:#fff;color:#071052;font:italic 900 26px UI,sans-serif;border-bottom:5px solid var(--accent);clip-path:polygon(0 0,100% 0,92% 100%,0 100%)';
+  lockPanel.append(document.createElement('br'),h,document.createElement('br'));
   document.body.append(lockPanel);
 }
 function lockButton(text,action) {
@@ -302,12 +305,30 @@ function unlocked() {
 function showHiddenList() {
   lockScreen(T('Apps escondidos','Hidden apps')); lockListOpen=true;
   const list=apps.filter(isHidden);
-  if (!list.length) lockPanel.append(T('Nenhum app escondido. Segure um app na gaveta para esconder.','No hidden apps. Hold an app in the drawer to hide it.'));
+  const make=(tag,css,text)=>{const n=document.createElement(tag); n.style.cssText=css; if (text!==undefined) n.textContent=text; return n;};
+  const small=(text,color,action)=>{
+    const b=make('button','flex:1;padding:11px;border:0;color:#fff;font:italic 900 16px UI,sans-serif;background:'+color,text);
+    b.type='button'; b.onclick=action; return b;
+  };
+  if (!list.length) lockPanel.append(make('p','text-align:center',T('Nenhum app escondido. Segure um app na gaveta para esconder.','No hidden apps. Hold an app in the drawer to hide it.')));
   for (const app of list) {
-    lockButton(app.label+' · '+T('mostrar','unhide'),()=>{
+    const item=make('div','margin:0 0 14px;padding:14px;background:#071052cc;border-left:5px solid var(--accent)');
+    const top=make('div','display:flex;align-items:center;gap:14px;margin-bottom:12px');
+    const icon=make('img','width:48px;height:48px'); icon.src=iconURL(app.id); icon.alt='';
+    top.append(icon,make('b','font:italic 900 18px UI,sans-serif',app.label));
+    const row=make('div','display:flex;gap:10px');
+    row.append(small(T('Abrir','Open'),'#1d3fc4',()=>Phone.launch(app.id)),small(T('Mostrar','Unhide'),'#0d8fb8',()=>confirmUnhide(app)));
+    item.append(top,row); lockPanel.append(item);
+  }
+  function confirmUnhide(app) {
+    const shade=make('div','position:fixed;inset:0;display:flex;align-items:center;padding:24px;background:#000b');
+    const box=make('div','width:100%;padding:20px;background:#071052;border-top:5px solid var(--accent)');
+    const row=make('div','display:flex;gap:10px');
+    box.append(make('p','font:italic 900 19px UI,sans-serif;margin:0 0 18px',T('Mostrar "'+app.label+'" de novo na gaveta?','Show "'+app.label+'" in the drawer again?')),row);
+    row.append(small(T('Cancelar','Cancel'),'#3a4070',()=>shade.remove()),small(T('Sim, mostrar','Yes, show'),'#0d8fb8',()=>{
       state.hiddenApps=state.hiddenApps.filter(id=>id!==app.id); persist(); renderDrawer(); showHiddenList();
-    });
-    lockButton(T('Abrir ','Open ')+app.label,()=>Phone.launch(app.id)).style.background='none';
+    }));
+    shade.append(box); lockPanel.append(shade);
   }
 }
 {
@@ -566,9 +587,9 @@ function showHiddenList() {
     hud.replaceChildren(); hud.style.background='none';
     const back=add('inset:0;background:linear-gradient(transparent,'+(dark?'#2f9a10ee':'#0b2fd0ee')+' 30%,'+(dark?'#2f9a10ee':'#0b2fd0ee')+' 70%,transparent)');
     back.style.webkitMaskImage='linear-gradient(90deg,transparent,#000 22%,#000 90%,transparent)';
-    const wave=(color,top,period,height,time,dir)=>{
+    const wave=(color,top,period,height,time,dir,shift=0)=>{
       const points=[];
-      for (let x=0;x<=520;x+=10) points.push(x+'px '+(height+height*Math.sin(2*Math.PI*x/period)).toFixed(1)+'px');
+      for (let x=0;x<=520;x+=10) points.push(x+'px '+(height+height*Math.sin(2*Math.PI*(x+shift)/period)).toFixed(1)+'px');
       points.push('520px '+(height*2+14)+'px','0 '+(height+14)+'px');
       const w=add('left:'+(-period)+'px;top:'+top+'px;width:520px;height:'+(height*2+16)+'px;background:'+color,'',back);
       w.style.clipPath='polygon('+points.join(',')+')';
@@ -581,7 +602,7 @@ function showHiddenList() {
     const front=add('inset:0;overflow:hidden;opacity:.6');
     front.style.webkitMaskImage=back.style.webkitMaskImage;
     const hold=back.append.bind(back); back.append=n=>front.append(n);
-    wave(dark?'#b6f25a':'#2fb4ff',34,260,12,3800,1);
+    wave(dark?'#b6f25a':'#2fb4ff',12,200,13,5200,-1,100);
     back.append=hold;
     add('left:12px;top:10px;font-size:36px;line-height:1',today.getDate()+'/'+(today.getMonth()+1));
     add('left:112px;top:14px;width:40px;height:34px;clip-path:polygon(0 0,100% 0,50% 100%);background:'+(day===0||dark?'#e3203f':day===6?'#e3503f':'#06103f'));
@@ -691,4 +712,46 @@ function showHiddenList() {
   }
   choice(T('Estilo do player','Player style'),'playerStyle',[[0,'Status'],[1,'Social Link']],0);
   apply();
+}
+
+// Sim/Não viram um botão de ligar e desligar
+for (const select of el('custom').querySelectorAll('select')) {
+  const texts=[...select.options].map(o=>o.text);
+  if (texts.length!==2 || !texts.every(t=>['Sim','Não','Yes','No','On','Off'].includes(t))) continue;
+  const button=document.createElement('button'); button.type='button';
+  const isOn=()=>['Sim','Yes','On'].includes(select.selectedOptions[0].text);
+  const paint=()=>{
+    button.textContent=isOn()?T('ATIVADO','ON'):T('DESATIVADO','OFF');
+    button.style.cssText='flex:none;min-width:120px;padding:10px 12px;border:0;font:italic 900 15px UI,sans-serif;transform:skewX(-8deg);'+
+      (isOn()?'background:#9ffcff;color:#071052;border-right:5px solid var(--accent)':'background:#ffffff22;color:#fff');
+  };
+  button.onclick=e=>{
+    e.preventDefault(); select.selectedIndex=1-select.selectedIndex;
+    select.dispatchEvent(new Event('change')); sound('confirm'); paint();
+  };
+  select.style.display='none'; select.after(button); paint();
+}
+
+// Menu do toque longo organizado em blocos
+{
+  const paths=['M3 3l18 18M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z','M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13','M12 11v6M12 7h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z',
+    'M12 7v5l4 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z','M12 3l3 6 6 1-4.500 4.500 1 6.500-5.500-3-5.500 3 1-6.500L3 10l6-1z','M4 20h4L20 8l-4-4L4 16z'];
+  const base=openAppMenu;
+  openAppMenu=app=>{
+    base(app);
+    const box=document.getElementById('appMenu').firstChild, buttons=[...box.querySelectorAll('button')], cancel=buttons.pop();
+    const head=document.createElement('div'); head.style.cssText='display:flex;align-items:center;gap:14px;margin-bottom:16px';
+    const icon=document.createElement('img'); icon.src=iconURL(app.id); icon.alt=''; icon.style.cssText='width:52px;height:52px';
+    const title=box.querySelector('h2'); title.style.cssText='margin:0;font:italic 900 22px UI,sans-serif'; head.append(icon,title);
+    const grid=document.createElement('div'); grid.style.cssText='display:grid;grid-template-columns:repeat(3,1fr);gap:8px';
+    buttons.forEach((b,i)=>{
+      const text=b.textContent;
+      b.style.cssText='display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 4px;border:0;border-bottom:3px solid var(--accent);color:#fff;font:italic bold 13px UI,sans-serif;text-align:center;background:'+(i===1?'#7a1438':'#17246f');
+      b.innerHTML='<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2"><path d="'+paths[i]+'"/></svg>';
+      b.append(text); grid.append(b);
+    });
+    cancel.style.cssText='display:block;width:100%;margin-top:12px;padding:13px;border:0;background:#fff;color:#071052;font:italic 900 17px UI,sans-serif';
+    box.replaceChildren(head,grid,cancel);
+    if (!state.reduced) box.animate([{transform:'translateY(100%)'},{transform:'none'}],{duration:240,easing:'cubic-bezier(.2,.8,.2,1)'});
+  };
 }
